@@ -28,10 +28,10 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Setup Android SDK CMake & NDK
+      - name: Setup Android SDK CMake
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "cmake;3.22.1" "ndk;27.0.12077973"
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "cmake;3.22.1"
 
       - name: Bootstrap matching Gradle wrapper from installed Flutter SDK
         run: |
