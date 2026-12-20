@@ -5,70 +5,50 @@ import '../../core/utils/formatters.dart';
 import '../controllers/studio_controller.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.controller});
+  const HomeScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenModelManager,
+  });
 
   final StudioController controller;
+  final VoidCallback onOpenModelManager;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final theme = Theme.of(context);
-        final cs = theme.colorScheme;
+        final cs = Theme.of(context).colorScheme;
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const Row(
-              children: [
-                Icon(Icons.graphic_eq_rounded, color: Color(0xFF10B981)),
-                SizedBox(width: 10),
-                Text(
-                  'Audio Studio',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-            actions: [
-              IconButton(
-                tooltip: controller.isDarkMode ? 'الوضع النهاري' : 'الوضع الليلي',
-                onPressed: controller.toggleTheme,
-                icon: Icon(
-                  controller.isDarkMode
-                      ? Icons.light_mode_rounded
-                      : Icons.dark_mode_rounded,
-                ),
-              ),
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _buildActiveModelCard(context, cs),
+            const SizedBox(height: 14),
+            _buildFileAndLanguageCard(context, cs),
+            const SizedBox(height: 14),
+            if (controller.errorMessage != null) ...[
+              _buildErrorBanner(context, controller.errorMessage!),
+              const SizedBox(height: 14),
             ],
-          ),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _buildModelCard(context, cs),
-                const SizedBox(height: 14),
-                _buildFileAndLanguageCard(context, cs),
-                const SizedBox(height: 14),
-                if (controller.errorMessage != null) ...[
-                  _buildErrorBanner(context, controller.errorMessage!),
-                  const SizedBox(height: 14),
-                ],
-                _buildActionArea(context, cs),
-                if (controller.latestResult != null) ...[
-                  const SizedBox(height: 18),
-                  _buildResultCard(context, cs),
-                ],
-              ],
-            ),
-          ),
+            _buildActionArea(context, cs),
+            if (controller.latestResult != null) ...[
+              const SizedBox(height: 18),
+              _buildResultCard(context, cs),
+            ],
+            const SizedBox(height: 24),
+          ],
         );
       },
     );
   }
 
-  Widget _buildModelCard(BuildContext context, ColorScheme cs) {
+  Widget _buildActiveModelCard(BuildContext context, ColorScheme cs) {
     final model = controller.selectedModel;
-    final ready = controller.isModelDownloaded;
+    final ready = controller.isSelectedModelReady;
+    final mm = controller.modelManager;
+    final progress = mm.downloadProgress(model.id);
 
     return Card(
       child: Padding(
@@ -84,7 +64,12 @@ class HomeScreen extends StatelessWidget {
                     color: cs.primary.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(Icons.memory_rounded, color: cs.primary),
+                  child: Icon(
+                    model.isOffline
+                        ? Icons.memory_rounded
+                        : Icons.cloud_queue_rounded,
+                    color: cs.primary,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -94,7 +79,7 @@ class HomeScreen extends StatelessWidget {
                       Text(
                         model.displayName,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -111,7 +96,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 Chip(
                   label: Text(
-                    ready ? 'جاهز أوفلاين' : 'غير محمّل',
+                    ready ? 'جاهز' : 'غير جاهز',
                     style: const TextStyle(fontSize: 12),
                   ),
                   backgroundColor: ready
@@ -121,45 +106,38 @@ class HomeScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              model.arabicDescription,
-              style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-            ),
-            if (controller.isDownloadingModel) ...[
-              const SizedBox(height: 14),
+            if (progress != null) ...[
+              const SizedBox(height: 12),
               LinearProgressIndicator(
-                value: controller.downloadProgress > 0
-                    ? controller.downloadProgress
-                    : null,
+                value: progress.fraction > 0 ? progress.fraction : null,
                 borderRadius: BorderRadius.circular(8),
               ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    controller.downloadStatus,
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                  TextButton.icon(
-                    onPressed: controller.cancelModelDownload,
-                    icon: const Icon(Icons.close, size: 18),
-                    label: const Text('إلغاء'),
-                  ),
-                ],
+              const SizedBox(height: 6),
+              Text(
+                'جاري التحميل... ${(progress.fraction * 100).round()}%',
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
-            ] else if (!ready) ...[
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: controller.downloadSelectedModel,
-                  icon: const Icon(Icons.download_rounded),
-                  label: Text(
-                    'تحميل النموذج (${Formatters.formatBytes(model.sizeBytes)})',
-                  ),
-                ),
+            ] else ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (!ready && model.isOffline)
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => mm.downloadModel(model),
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        label: const Text('تحميل النموذج'),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onOpenModelManager,
+                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        label: const Text('تغيير النموذج / مدير النماذج'),
+                      ),
+                    ),
+                ],
               ),
             ],
           ],
@@ -340,7 +318,7 @@ class HomeScreen extends StatelessWidget {
     }
 
     final canStart =
-        controller.isModelDownloaded && controller.selectedFilePath != null;
+        controller.isSelectedModelReady && controller.selectedFilePath != null;
 
     return FilledButton.icon(
       onPressed: canStart ? controller.startTranscription : null,
@@ -383,14 +361,20 @@ class HomeScreen extends StatelessWidget {
               children: [
                 Chip(
                   label: Text(
+                    result.modelDisplayName,
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+                Chip(
+                  label: Text(
                     'الوقت: ${Formatters.formatProcessingTime(result.processingTime)}',
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: 11.5),
                   ),
                 ),
                 Chip(
                   label: Text(
                     'الكلمات: ${result.wordCount}',
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: 11.5),
                   ),
                 ),
               ],

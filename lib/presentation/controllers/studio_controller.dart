@@ -5,37 +5,34 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_failure.dart';
-import '../../data/services/model_storage_service.dart';
 import '../../domain/engines/engine_registry.dart';
 import '../../domain/entities/model_spec.dart';
 import '../../domain/entities/transcription_request.dart';
 import '../../domain/entities/transcription_result.dart';
 import '../../domain/services/audio_preprocessor.dart';
+import 'model_manager_controller.dart';
 
 class StudioController extends ChangeNotifier {
   StudioController({
     required EngineRegistry registry,
-    required ModelStorageService storageService,
+    required ModelManagerController modelManager,
     required AudioPreprocessor audioPreprocessor,
   })  : _registry = registry,
-        _storageService = storageService,
-        _audioPreprocessor = audioPreprocessor;
+        _modelManager = modelManager,
+        _audioPreprocessor = audioPreprocessor {
+    _modelManager.addListener(_onModelManagerChanged);
+  }
 
   final EngineRegistry _registry;
-  final ModelStorageService _storageService;
+  final ModelManagerController _modelManager;
   final AudioPreprocessor _audioPreprocessor;
 
-  late ModelSpec _selectedModel;
   String _selectedLanguage = 'ar';
   bool _isDarkMode = true;
+  bool _enableVad = false;
 
   String? _selectedFilePath;
   String? _selectedFileName;
-
-  bool _isModelDownloaded = false;
-  bool _isDownloadingModel = false;
-  double _downloadProgress = 0;
-  String _downloadStatus = '';
 
   bool _isTranscribing = false;
   double _transcribeProgress = 0;
@@ -44,24 +41,22 @@ class StudioController extends ChangeNotifier {
   TranscriptionResult? _latestResult;
   String? _errorMessage;
 
-  ModelSpec get selectedModel => _selectedModel;
+  ModelManagerController get modelManager => _modelManager;
+  ModelSpec get selectedModel => _modelManager.activeModel;
+  bool get isSelectedModelReady => _modelManager.isReady(selectedModel.id);
   String get selectedLanguage => _selectedLanguage;
   bool get isDarkMode => _isDarkMode;
+  bool get enableVad => _enableVad;
   String? get selectedFilePath => _selectedFilePath;
   String? get selectedFileName => _selectedFileName;
-  bool get isModelDownloaded => _isModelDownloaded;
-  bool get isDownloadingModel => _isDownloadingModel;
-  double get downloadProgress => _downloadProgress;
-  String get downloadStatus => _downloadStatus;
   bool get isTranscribing => _isTranscribing;
   double get transcribeProgress => _transcribeProgress;
   String get transcribeStatus => _transcribeStatus;
   TranscriptionResult? get latestResult => _latestResult;
   String? get errorMessage => _errorMessage;
 
-  Future<void> initialize() async {
-    _selectedModel = _registry.allModels.first;
-    await refreshModelStatus();
+  void _onModelManagerChanged() {
+    notifyListeners();
   }
 
   void toggleTheme() {
@@ -74,46 +69,14 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setEnableVad(bool value) {
+    _enableVad = value;
+    notifyListeners();
+  }
+
   void clearError() {
     _errorMessage = null;
     notifyListeners();
-  }
-
-  Future<void> refreshModelStatus() async {
-    _isModelDownloaded = await _storageService.isModelDownloaded(_selectedModel);
-    notifyListeners();
-  }
-
-  Future<void> downloadSelectedModel() async {
-    if (_isDownloadingModel) return;
-    _errorMessage = null;
-    _isDownloadingModel = true;
-    _downloadProgress = 0;
-    _downloadStatus = 'جاري بدء تحميل ${_selectedModel.displayName}...';
-    notifyListeners();
-
-    try {
-      await _storageService.downloadModel(
-        _selectedModel,
-        onProgress: (received, total, fileName) {
-          _downloadProgress = total > 0 ? (received / total).clamp(0.0, 1.0) : 0;
-          final pct = (_downloadProgress * 100).toStringAsFixed(0);
-          _downloadStatus = 'جاري التحميل... $pct%';
-          notifyListeners();
-        },
-      );
-      _isModelDownloaded = true;
-      _downloadStatus = 'تم تحميل النموذج بنجاح';
-    } catch (e) {
-      _errorMessage = ArabicErrorMapper.map(e).arabicMessage;
-    } finally {
-      _isDownloadingModel = false;
-      notifyListeners();
-    }
-  }
-
-  void cancelModelDownload() {
-    _storageService.cancelDownload(_selectedModel.id);
   }
 
   Future<void> pickAudioOrVideoFile() async {
@@ -145,15 +108,17 @@ class StudioController extends ChangeNotifier {
       return;
     }
 
-    final engine = _registry.engineForModel(_selectedModel);
+    final model = selectedModel;
+    final engine = _registry.engineForModel(model);
     if (engine == null) {
       _errorMessage = 'المحرك المطلوب غير متاح حالياً.';
       notifyListeners();
       return;
     }
 
-    if (!await engine.isModelReady(_selectedModel)) {
-      _errorMessage = 'يرجى تحميل نموذج ${_selectedModel.displayName} أولاً.';
+    if (!await engine.isModelReady(model)) {
+      _errorMessage =
+          'النموذج ${model.displayName} غير جاهز. افتح مدير النماذج لتحميله أو تفعيله.';
       notifyListeners();
       return;
     }
@@ -178,12 +143,19 @@ class StudioController extends ChangeNotifier {
         tempWavPath = prepared.wavPath;
       }
 
+      final vadPath = _enableVad
+          ? await _modelManager.resolveSileroVadPathIfInstalled()
+          : null;
+
       final request = TranscriptionRequest(
         sourceFilePath: _selectedFilePath!,
         preparedWav16kPath: prepared.wavPath,
-        model: _selectedModel,
+        model: model,
         language: _selectedLanguage,
+        enableVad: _enableVad && vadPath != null,
+        vadModelPath: vadPath,
         audioDuration: prepared.duration,
+        threads: _modelManager.deviceMemory.recommendedThreads,
       );
 
       final result = await engine.transcribe(
@@ -213,12 +185,13 @@ class StudioController extends ChangeNotifier {
   }
 
   Future<void> cancelTranscription() async {
-    final engine = _registry.engineForModel(_selectedModel);
+    final engine = _registry.engineForModel(selectedModel);
     await engine?.cancel();
   }
 
   @override
   void dispose() {
+    _modelManager.removeListener(_onModelManagerChanged);
     _registry.disposeAll();
     super.dispose();
   }

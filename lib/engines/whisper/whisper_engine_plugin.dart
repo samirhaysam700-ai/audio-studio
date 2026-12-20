@@ -12,13 +12,40 @@ import '../../domain/entities/transcription_result.dart';
 import '../../domain/entities/transcription_segment.dart';
 
 /// إضافة محرك Whisper أوفلاين عبر حزمة whisper_cpp_flutter_plus.
-/// المرحلة 1 تبدأ بنموذج base متعدد اللغات.
+/// يحتوي على النماذج متعددة اللغات فقط (تدعم العربية) بالإضافة لنموذج Silero VAD.
 class WhisperEnginePlugin implements TranscriptionEngine {
   WhisperEnginePlugin({required ModelStorageService storageService})
       : _storageService = storageService;
 
   static const String engineIdentifier = 'whisper_cpp';
+  static const String tinyModelId = 'whisper-tiny';
   static const String baseModelId = 'whisper-base';
+  static const String smallModelId = 'whisper-small';
+  static const String mediumModelId = 'whisper-medium';
+  static const String largeV3TurboQ5ModelId = 'whisper-large-v3-turbo-q5_0';
+  static const String sileroVadModelId = 'silero-vad-v6';
+
+  static const ModelSpec tinyModel = ModelSpec(
+    id: tinyModelId,
+    engineId: engineIdentifier,
+    engineKind: EngineKind.whisperOffline,
+    displayName: 'Whisper Tiny (متعدد اللغات)',
+    arabicDescription: 'الأسرع والأخف للأجهزة الضعيفة والملاحظات السريعة.',
+    sizeBytes: 77691713,
+    requiredRamMb: 390,
+    minDeviceRamMb: 2048,
+    isOffline: true,
+    qualityScore: 2,
+    speedScore: 5,
+    artifacts: [
+      ModelFileArtifact(
+        relativePath: 'ggml-tiny.bin',
+        url:
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin',
+        sizeBytes: 77691713,
+      ),
+    ],
+  );
 
   static const ModelSpec baseMultilingualModel = ModelSpec(
     id: baseModelId,
@@ -38,6 +65,97 @@ class WhisperEnginePlugin implements TranscriptionEngine {
         url:
             'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
         sizeBytes: 147951465,
+      ),
+    ],
+  );
+
+  static const ModelSpec smallModel = ModelSpec(
+    id: smallModelId,
+    engineId: engineIdentifier,
+    engineKind: EngineKind.whisperOffline,
+    displayName: 'Whisper Small (متعدد اللغات)',
+    arabicDescription: 'دقة عربية ممتازة للهجات والفصحى مع استهلاك رام متوسط.',
+    sizeBytes: 487601967,
+    requiredRamMb: 1000,
+    minDeviceRamMb: 4096,
+    isOffline: true,
+    qualityScore: 4,
+    speedScore: 3,
+    artifacts: [
+      ModelFileArtifact(
+        relativePath: 'ggml-small.bin',
+        url:
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin',
+        sizeBytes: 487601967,
+      ),
+    ],
+  );
+
+  static const ModelSpec mediumModel = ModelSpec(
+    id: mediumModelId,
+    engineId: engineIdentifier,
+    engineKind: EngineKind.whisperOffline,
+    displayName: 'Whisper Medium (متعدد اللغات)',
+    arabicDescription: 'دقة عالية جداً للتسجيلات الطويلة والمعقدة (يحتاج رام كبيرة).',
+    sizeBytes: 1533763059,
+    requiredRamMb: 2600,
+    minDeviceRamMb: 6144,
+    isOffline: true,
+    qualityScore: 5,
+    speedScore: 2,
+    artifacts: [
+      ModelFileArtifact(
+        relativePath: 'ggml-medium.bin',
+        url:
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin',
+        sizeBytes: 1533763059,
+      ),
+    ],
+  );
+
+  static const ModelSpec largeV3TurboQuantizedModel = ModelSpec(
+    id: largeV3TurboQ5ModelId,
+    engineId: engineIdentifier,
+    engineKind: EngineKind.whisperOffline,
+    displayName: 'Whisper Large-v3-Turbo (مُكمّم Q5)',
+    arabicDescription:
+        'أقوى نموذج Whisper للعربية، مضغوط Q5_0 بحجم 547 م.ب وسرعة عالية.',
+    sizeBytes: 574041195,
+    requiredRamMb: 1500,
+    minDeviceRamMb: 6144,
+    isOffline: true,
+    isQuantized: true,
+    qualityScore: 5,
+    speedScore: 4,
+    artifacts: [
+      ModelFileArtifact(
+        relativePath: 'ggml-large-v3-turbo-q5_0.bin',
+        url:
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin',
+        sizeBytes: 574041195,
+      ),
+    ],
+  );
+
+  static const ModelSpec sileroVadModel = ModelSpec(
+    id: sileroVadModelId,
+    engineId: engineIdentifier,
+    engineKind: EngineKind.whisperOffline,
+    displayName: 'Silero VAD v6.2 (كاشف الصوت)',
+    arabicDescription: 'نموذج صغير جداً لاكتشاف الكلام وتقسيم الصمت في الملفات الطويلة.',
+    sizeBytes: 885098,
+    requiredRamMb: 30,
+    minDeviceRamMb: 1024,
+    isOffline: true,
+    isAuxVad: true,
+    qualityScore: 5,
+    speedScore: 5,
+    artifacts: [
+      ModelFileArtifact(
+        relativePath: 'ggml-silero-v6.2.0.bin',
+        url:
+            'https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin',
+        sizeBytes: 885098,
       ),
     ],
   );
@@ -64,7 +182,12 @@ class WhisperEnginePlugin implements TranscriptionEngine {
 
   @override
   List<ModelSpec> get supportedModels => const [
+        tinyModel,
         baseMultilingualModel,
+        smallModel,
+        mediumModel,
+        largeV3TurboQuantizedModel,
+        sileroVadModel,
       ];
 
   @override
@@ -82,7 +205,7 @@ class WhisperEnginePlugin implements TranscriptionEngine {
     if (!ready) {
       throw const AppFailure(
         code: FailureCode.modelNotDownloaded,
-        arabicMessage: 'النموذج غير محمّل بعد. يرجى تحميله أولاً.',
+        arabicMessage: 'النموذج غير محمّل بعد. يرجى تحميله من مدير النماذج أولاً.',
       );
     }
 
@@ -133,7 +256,7 @@ class WhisperEnginePlugin implements TranscriptionEngine {
         vadModelPath: request.vadModelPath,
       );
 
-      onProgress?.call(0.15, 'جاري تفريغ الصوت عبر Whisper...');
+      onProgress?.call(0.15, 'جاري تفريغ الصوت عبر ${request.model.displayName}...');
       final task = _engine!.transcribe(pcm, options: options);
       _activeTask = task;
 
