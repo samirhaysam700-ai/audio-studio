@@ -38,16 +38,20 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ensure Gradle wrapper exists
+      - name: Install Dart/Flutter dependencies
+        run: flutter pub get
+
+      - name: Ensure local.properties and Gradle wrapper exist
         working-directory: android
         run: |
+          cat <<EOF > local.properties
+          sdk.dir=$ANDROID_HOME
+          flutter.sdk=$FLUTTER_ROOT
+          EOF
           if [ ! -f gradlew ]; then
             gradle wrapper --gradle-version 8.11.1
           fi
           chmod +x gradlew
-
-      - name: Install Dart/Flutter dependencies
-        run: flutter pub get
 
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
