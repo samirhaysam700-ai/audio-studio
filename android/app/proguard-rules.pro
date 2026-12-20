@@ -1,0 +1,4 @@
+-keep class com.skynodigital.whisper_cpp_flutter.** { *; }
+-keep class com.antonkarpenko.ffmpegkit.** { *; }
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class com.audiostudio.app.** { *; }
