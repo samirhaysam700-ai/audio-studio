@@ -3,13 +3,16 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_failure.dart';
 import '../../domain/engines/engine_registry.dart';
 import '../../domain/entities/model_spec.dart';
-import '../../domain/entities/transcription_request.dart';
-import '../../domain/entities/transcription_result.dart';
+import '../../domain/entities/queue_item.dart';
+import '../../domain/entities/transcript_record.dart';
 import '../../domain/services/audio_preprocessor.dart';
+import '../../domain/services/transcription_pipeline.dart';
+import 'history_controller.dart';
 import 'model_manager_controller.dart';
 
 class StudioController extends ChangeNotifier {
@@ -17,28 +20,32 @@ class StudioController extends ChangeNotifier {
     required EngineRegistry registry,
     required ModelManagerController modelManager,
     required AudioPreprocessor audioPreprocessor,
+    required TranscriptionPipeline pipeline,
+    required HistoryController historyController,
   })  : _registry = registry,
         _modelManager = modelManager,
-        _audioPreprocessor = audioPreprocessor {
+        _audioPreprocessor = audioPreprocessor,
+        _pipeline = pipeline,
+        _historyController = historyController {
     _modelManager.addListener(_onModelManagerChanged);
   }
 
   final EngineRegistry _registry;
   final ModelManagerController _modelManager;
   final AudioPreprocessor _audioPreprocessor;
+  final TranscriptionPipeline _pipeline;
+  final HistoryController _historyController;
+  final Uuid _uuid = const Uuid();
 
   String _selectedLanguage = 'ar';
   bool _isDarkMode = true;
-  bool _enableVad = false;
+  bool _enableVad = true;
 
-  String? _selectedFilePath;
-  String? _selectedFileName;
+  final List<QueueItem> _queue = [];
+  bool _isProcessingQueue = false;
+  bool _cancelQueueRequested = false;
 
-  bool _isTranscribing = false;
-  double _transcribeProgress = 0;
-  String _transcribeStatus = '';
-
-  TranscriptionResult? _latestResult;
+  TranscriptRecord? _latestRecord;
   String? _errorMessage;
 
   ModelManagerController get modelManager => _modelManager;
@@ -47,12 +54,12 @@ class StudioController extends ChangeNotifier {
   String get selectedLanguage => _selectedLanguage;
   bool get isDarkMode => _isDarkMode;
   bool get enableVad => _enableVad;
-  String? get selectedFilePath => _selectedFilePath;
-  String? get selectedFileName => _selectedFileName;
-  bool get isTranscribing => _isTranscribing;
-  double get transcribeProgress => _transcribeProgress;
-  String get transcribeStatus => _transcribeStatus;
-  TranscriptionResult? get latestResult => _latestResult;
+
+  List<QueueItem> get queue => List.unmodifiable(_queue);
+  bool get isProcessingQueue => _isProcessingQueue;
+  bool get hasPendingItems =>
+      _queue.any((q) => q.status == QueueItemStatus.pending);
+  TranscriptRecord? get latestRecord => _latestRecord;
   String? get errorMessage => _errorMessage;
 
   void _onModelManagerChanged() {
@@ -79,31 +86,74 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> pickAudioOrVideoFile() async {
+  void enqueueFile(
+    String path, {
+    String? displayName,
+    bool fromShareIntent = false,
+  }) {
+    final item = QueueItem(
+      id: _uuid.v4(),
+      filePath: path,
+      displayName: (displayName != null && displayName.trim().isNotEmpty)
+          ? displayName
+          : p.basename(path),
+      fromShareIntent: fromShareIntent,
+    );
+    _queue.add(item);
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  Future<void> pickFilesForQueue() async {
     _errorMessage = null;
     try {
-      final picked = await FilePicker.pickFile(
-        dialogTitle: 'اختر ملف صوتي أو فيديو',
+      final picked = await FilePicker.pickFiles(
+        dialogTitle: 'اختر ملفاً أو عدة ملفات صوتية / فيديو',
         type: FileType.custom,
         allowedExtensions: AudioPreprocessor.supportedExtensions,
       );
-      if (picked == null || picked.path == null) return;
-      _selectedFilePath = picked.path;
-      _selectedFileName = picked.name.isNotEmpty
-          ? picked.name
-          : p.basename(picked.path!);
-      _latestResult = null;
-      notifyListeners();
+      if (picked.isEmpty) return;
+      for (final f in picked) {
+        if (f.path == null) continue;
+        enqueueFile(f.path!, displayName: f.name);
+      }
     } catch (e) {
       _errorMessage = ArabicErrorMapper.map(e).arabicMessage;
       notifyListeners();
     }
   }
 
-  Future<void> startTranscription() async {
-    if (_isTranscribing) return;
-    if (_selectedFilePath == null) {
-      _errorMessage = 'اختر ملفاً صوتياً أو فيديو أولاً.';
+  void removeQueueItem(String id) {
+    _queue.removeWhere((item) => item.id == id && !item.isActive);
+    notifyListeners();
+  }
+
+  void clearCompletedQueueItems() {
+    _queue.removeWhere(
+      (item) =>
+          item.status == QueueItemStatus.completed ||
+          item.status == QueueItemStatus.failed ||
+          item.status == QueueItemStatus.cancelled,
+    );
+    notifyListeners();
+  }
+
+  void retryQueueItem(String id) {
+    final idx = _queue.indexWhere((e) => e.id == id);
+    if (idx == -1) return;
+    _queue[idx] = _queue[idx].copyWith(
+      status: QueueItemStatus.pending,
+      progress: 0,
+      statusMessage: 'في الانتظار',
+      errorMessage: null,
+    );
+    notifyListeners();
+  }
+
+  Future<void> startQueueProcessing() async {
+    if (_isProcessingQueue) return;
+    if (!hasPendingItems) {
+      _errorMessage = 'أضف ملفاً صوتياً أو تسجيلاً إلى الطابور أولاً.';
       notifyListeners();
       return;
     }
@@ -124,69 +174,142 @@ class StudioController extends ChangeNotifier {
     }
 
     _errorMessage = null;
-    _isTranscribing = true;
-    _transcribeProgress = 0.02;
-    _transcribeStatus = 'جاري تجهيز الملف الصوتي...';
+    _isProcessingQueue = true;
+    _cancelQueueRequested = false;
     notifyListeners();
 
-    String? tempWavPath;
-
     try {
-      final prepared = await _audioPreprocessor.prepareToMono16kWav(
-        _selectedFilePath!,
-        onStatus: (status) {
-          _transcribeStatus = status;
-          notifyListeners();
-        },
-      );
-      if (prepared.isTemporary) {
-        tempWavPath = prepared.wavPath;
-      }
-
       final vadPath = _enableVad
           ? await _modelManager.resolveSileroVadPathIfInstalled()
           : null;
 
-      final request = TranscriptionRequest(
-        sourceFilePath: _selectedFilePath!,
-        preparedWav16kPath: prepared.wavPath,
-        model: model,
-        language: _selectedLanguage,
-        enableVad: _enableVad && vadPath != null,
-        vadModelPath: vadPath,
-        audioDuration: prepared.duration,
-        threads: _modelManager.deviceMemory.recommendedThreads,
+      while (!_cancelQueueRequested) {
+        final nextIdx =
+            _queue.indexWhere((q) => q.status == QueueItemStatus.pending);
+        if (nextIdx == -1) break;
+
+        await _processSingleQueueIndex(
+          nextIdx,
+          model: model,
+          vadPath: vadPath,
+        );
+      }
+    } finally {
+      _isProcessingQueue = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _processSingleQueueIndex(
+    int idx, {
+    required ModelSpec model,
+    required String? vadPath,
+  }) async {
+    final item = _queue[idx];
+    final engine = _registry.engineForModel(model)!;
+    String? tempWav;
+
+    void updateItem(QueueItem Function(QueueItem) transform) {
+      final currentIdx = _queue.indexWhere((q) => q.id == item.id);
+      if (currentIdx == -1) return;
+      _queue[currentIdx] = transform(_queue[currentIdx]);
+      notifyListeners();
+    }
+
+    updateItem(
+      (q) => q.copyWith(
+        status: QueueItemStatus.converting,
+        progress: 0.04,
+        statusMessage: 'جاري تحويل الصوت عبر FFmpeg إلى 16kHz Mono...',
+      ),
+    );
+
+    try {
+      final prepared = await _audioPreprocessor.prepareToMono16kWav(
+        item.filePath,
+        onStatus: (s) => updateItem((q) => q.copyWith(statusMessage: s)),
+      );
+      if (prepared.isTemporary) tempWav = prepared.wavPath;
+
+      updateItem(
+        (q) => q.copyWith(
+          status: QueueItemStatus.transcribing,
+          progress: 0.08,
+          statusMessage: 'جاري التفريغ عبر ${model.displayName}...',
+        ),
       );
 
-      final result = await engine.transcribe(
-        request,
-        onProgress: (progress, status) {
-          _transcribeProgress = progress.clamp(0.0, 1.0);
-          _transcribeStatus = status;
-          notifyListeners();
+      final result = await _pipeline.runOnPreparedWav(
+        engine: engine,
+        model: model,
+        sourceFilePath: item.filePath,
+        preparedWav16kPath: prepared.wavPath,
+        audioDuration: prepared.duration,
+        language: _selectedLanguage,
+        enableVad: _enableVad,
+        sileroVadModelPath: vadPath,
+        threads: _modelManager.deviceMemory.recommendedThreads,
+        onProgress: (pVal, statusText) {
+          updateItem(
+            (q) => q.copyWith(
+              progress: pVal.clamp(0.0, 1.0),
+              statusMessage: statusText,
+            ),
+          );
         },
       );
 
-      _latestResult = result;
+      final record = TranscriptRecord.fromResult(
+        id: _uuid.v4(),
+        title: p.basenameWithoutExtension(item.displayName),
+        audioPath: item.filePath,
+        result: result,
+      );
+      await _historyController.saveRecord(record);
+
+      _latestRecord = record;
+      updateItem(
+        (q) => q.copyWith(
+          status: QueueItemStatus.completed,
+          progress: 1.0,
+          statusMessage: 'تم التفريغ والحفظ في السجل',
+          record: record,
+        ),
+      );
     } catch (e) {
-      _errorMessage = ArabicErrorMapper.map(e).arabicMessage;
+      final failure = ArabicErrorMapper.map(e);
+      if (failure.code == FailureCode.transcriptionCancelled) {
+        updateItem(
+          (q) => q.copyWith(
+            status: QueueItemStatus.cancelled,
+            statusMessage: 'تم الإلغاء',
+          ),
+        );
+      } else {
+        _errorMessage = failure.arabicMessage;
+        updateItem(
+          (q) => q.copyWith(
+            status: QueueItemStatus.failed,
+            statusMessage: 'فشل التفريغ',
+            errorMessage: failure.arabicMessage,
+          ),
+        );
+      }
     } finally {
-      _isTranscribing = false;
-      notifyListeners();
-      if (tempWavPath != null) {
+      if (tempWav != null) {
         try {
-          final f = File(tempWavPath);
+          final f = File(tempWav);
           if (await f.exists()) await f.delete();
-        } catch (_) {
-          // ignore temp cleanup errors
-        }
+        } catch (_) {}
       }
     }
   }
 
-  Future<void> cancelTranscription() async {
+  Future<void> cancelQueueProcessing() async {
+    _cancelQueueRequested = true;
     final engine = _registry.engineForModel(selectedModel);
     await engine?.cancel();
+    notifyListeners();
   }
 
   @override

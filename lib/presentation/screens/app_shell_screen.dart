@@ -1,22 +1,38 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
+
+import '../../data/services/export_service.dart';
 import '../../data/services/secure_key_store.dart';
+import '../../domain/entities/transcript_record.dart';
+import '../controllers/compare_controller.dart';
+import '../controllers/history_controller.dart';
 import '../controllers/model_manager_controller.dart';
 import '../controllers/studio_controller.dart';
+import 'compare_screen.dart';
+import 'history_screen.dart';
 import 'home_screen.dart';
 import 'model_manager_screen.dart';
 import 'settings_screen.dart';
+import 'synced_editor_screen.dart';
 
 class AppShellScreen extends StatefulWidget {
   const AppShellScreen({
     super.key,
     required this.studioController,
     required this.modelManagerController,
+    required this.compareController,
+    required this.historyController,
+    required this.exportService,
     required this.apiKeyStore,
   });
 
   final StudioController studioController;
   final ModelManagerController modelManagerController;
+  final CompareController compareController;
+  final HistoryController historyController;
+  final ExportService exportService;
   final ApiKeyStore apiKeyStore;
 
   @override
@@ -25,13 +41,83 @@ class AppShellScreen extends StatefulWidget {
 
 class _AppShellScreenState extends State<AppShellScreen> {
   int _tabIndex = 0;
+  StreamSubscription<List<SharedMediaFile>>? _shareSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _initShareIntentReceiver();
+  }
+
+  void _initShareIntentReceiver() {
+    _shareSub = ReceiveSharingIntent.instance.getMediaStream().listen(
+      _handleSharedMedia,
+      onError: (_) {},
+    );
+
+    ReceiveSharingIntent.instance.getInitialMedia().then((files) {
+      if (files.isNotEmpty) {
+        _handleSharedMedia(files);
+        ReceiveSharingIntent.instance.reset();
+      }
+    }).catchError((_) {});
+  }
+
+  void _handleSharedMedia(List<SharedMediaFile> files) {
+    if (files.isEmpty) return;
+    var addedCount = 0;
+    for (final file in files) {
+      if (file.path.trim().isEmpty) continue;
+      widget.studioController.enqueueFile(
+        file.path,
+        fromShareIntent: true,
+      );
+      addedCount++;
+    }
+    if (addedCount > 0 && mounted) {
+      setState(() => _tabIndex = 0);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            addedCount == 1
+                ? 'تم استلام ملف صوتي مشارك وإضافته إلى الطابور.'
+                : 'تم استلام $addedCount ملفات مشاركة وإضافتها إلى الطابور.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _shareSub?.cancel();
+    super.dispose();
+  }
+
+  void _openSyncedEditor(TranscriptRecord record) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SyncedEditorScreen(
+          record: record,
+          historyController: widget.historyController,
+          exportService: widget.exportService,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.studioController,
       builder: (context, _) {
-        const titles = ['Audio Studio', 'مدير النماذج', 'الإعدادات'];
+        const titles = [
+          'Audio Studio',
+          'مقارنة النماذج',
+          'السجل المحلي',
+          'مدير النماذج',
+          'الإعدادات',
+        ];
         return Scaffold(
           appBar: AppBar(
             title: Row(
@@ -63,7 +149,17 @@ class _AppShellScreenState extends State<AppShellScreen> {
             children: [
               HomeScreen(
                 controller: widget.studioController,
-                onOpenModelManager: () => setState(() => _tabIndex = 1),
+                onOpenModelManager: () => setState(() => _tabIndex = 3),
+                onOpenEditor: _openSyncedEditor,
+              ),
+              CompareScreen(
+                controller: widget.compareController,
+                onOpenEditor: _openSyncedEditor,
+                onOpenModelManager: () => setState(() => _tabIndex = 3),
+              ),
+              HistoryScreen(
+                controller: widget.historyController,
+                onOpenEditor: _openSyncedEditor,
               ),
               ModelManagerScreen(controller: widget.modelManagerController),
               SettingsScreen(
@@ -81,6 +177,16 @@ class _AppShellScreenState extends State<AppShellScreen> {
                 icon: Icon(Icons.mic_none_rounded),
                 selectedIcon: Icon(Icons.mic_rounded),
                 label: 'التفريغ',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.compare_arrows_outlined),
+                selectedIcon: Icon(Icons.compare_arrows_rounded),
+                label: 'مقارنة',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.history_outlined),
+                selectedIcon: Icon(Icons.history_rounded),
+                label: 'السجل',
               ),
               NavigationDestination(
                 icon: Icon(Icons.model_training_outlined),
