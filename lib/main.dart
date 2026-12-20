@@ -6,6 +6,7 @@ import 'data/services/device_ram_service.dart';
 import 'data/services/ffmpeg_audio_preprocessor.dart';
 import 'data/services/model_storage_service.dart';
 import 'domain/engines/engine_registry.dart';
+import 'engines/sherpa_onnx/sherpa_onnx_engine_plugin.dart';
 import 'engines/whisper/whisper_engine_plugin.dart';
 import 'presentation/controllers/model_manager_controller.dart';
 import 'presentation/controllers/studio_controller.dart';
@@ -17,7 +18,8 @@ Future<void> main() async {
   final storageService = ModelStorageService();
   final deviceRamService = DeviceRamService();
   final registry = EngineRegistry()
-    ..register(WhisperEnginePlugin(storageService: storageService));
+    ..register(WhisperEnginePlugin(storageService: storageService))
+    ..register(SherpaOnnxEnginePlugin(storageService: storageService));
   final audioPreprocessor = FfmpegAudioPreprocessor();
 
   final modelManagerController = ModelManagerController(

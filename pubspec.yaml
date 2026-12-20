@@ -12,6 +12,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   whisper_cpp_flutter_plus: ^0.5.1
+  sherpa_onnx: ^2.0.4
   ffmpeg_kit_flutter_new: ^6.0.0
   file_picker: ^13.6.3
   dio: ^5.11.1
