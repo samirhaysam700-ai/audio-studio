@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
 
+import '../../data/services/secure_key_store.dart';
 import '../controllers/model_manager_controller.dart';
 import '../controllers/studio_controller.dart';
 import 'home_screen.dart';
 import 'model_manager_screen.dart';
+import 'settings_screen.dart';
 
 class AppShellScreen extends StatefulWidget {
   const AppShellScreen({
     super.key,
     required this.studioController,
     required this.modelManagerController,
+    required this.apiKeyStore,
   });
 
   final StudioController studioController;
   final ModelManagerController modelManagerController;
+  final ApiKeyStore apiKeyStore;
 
   @override
   State<AppShellScreen> createState() => _AppShellScreenState();
@@ -27,7 +31,7 @@ class _AppShellScreenState extends State<AppShellScreen> {
     return ListenableBuilder(
       listenable: widget.studioController,
       builder: (context, _) {
-        final titles = const ['Audio Studio', 'مدير النماذج'];
+        const titles = ['Audio Studio', 'مدير النماذج', 'الإعدادات'];
         return Scaffold(
           appBar: AppBar(
             title: Row(
@@ -62,6 +66,11 @@ class _AppShellScreenState extends State<AppShellScreen> {
                 onOpenModelManager: () => setState(() => _tabIndex = 1),
               ),
               ModelManagerScreen(controller: widget.modelManagerController),
+              SettingsScreen(
+                apiKeyStore: widget.apiKeyStore,
+                studioController: widget.studioController,
+                modelManagerController: widget.modelManagerController,
+              ),
             ],
           ),
           bottomNavigationBar: NavigationBar(
@@ -77,6 +86,11 @@ class _AppShellScreenState extends State<AppShellScreen> {
                 icon: Icon(Icons.model_training_outlined),
                 selectedIcon: Icon(Icons.model_training_rounded),
                 label: 'النماذج',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.settings_outlined),
+                selectedIcon: Icon(Icons.settings_rounded),
+                label: 'الإعدادات',
               ),
             ],
           ),

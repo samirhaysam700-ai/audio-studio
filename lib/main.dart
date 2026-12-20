@@ -5,7 +5,9 @@ import 'core/theme/app_theme.dart';
 import 'data/services/device_ram_service.dart';
 import 'data/services/ffmpeg_audio_preprocessor.dart';
 import 'data/services/model_storage_service.dart';
+import 'data/services/secure_key_store.dart';
 import 'domain/engines/engine_registry.dart';
+import 'engines/cohere/cohere_engine_plugin.dart';
 import 'engines/sherpa_onnx/sherpa_onnx_engine_plugin.dart';
 import 'engines/whisper/whisper_engine_plugin.dart';
 import 'presentation/controllers/model_manager_controller.dart';
@@ -17,9 +19,13 @@ Future<void> main() async {
 
   final storageService = ModelStorageService();
   final deviceRamService = DeviceRamService();
+  final apiKeyStore = SecureApiKeyStore();
+
   final registry = EngineRegistry()
     ..register(WhisperEnginePlugin(storageService: storageService))
-    ..register(SherpaOnnxEnginePlugin(storageService: storageService));
+    ..register(SherpaOnnxEnginePlugin(storageService: storageService))
+    ..register(CohereEnginePlugin(keyStore: apiKeyStore));
+
   final audioPreprocessor = FfmpegAudioPreprocessor();
 
   final modelManagerController = ModelManagerController(
@@ -39,6 +45,7 @@ Future<void> main() async {
     AudioStudioApp(
       studioController: studioController,
       modelManagerController: modelManagerController,
+      apiKeyStore: apiKeyStore,
     ),
   );
 }
@@ -48,10 +55,12 @@ class AudioStudioApp extends StatelessWidget {
     super.key,
     required this.studioController,
     required this.modelManagerController,
+    required this.apiKeyStore,
   });
 
   final StudioController studioController;
   final ModelManagerController modelManagerController;
+  final ApiKeyStore apiKeyStore;
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +90,7 @@ class AudioStudioApp extends StatelessWidget {
           home: AppShellScreen(
             studioController: studioController,
             modelManagerController: modelManagerController,
+            apiKeyStore: apiKeyStore,
           ),
         );
       },
