@@ -74,16 +74,17 @@ jobs:
             echo "Using repository signing secrets."
           else
             echo "No signing secrets configured; generating ephemeral CI release keystore."
-            keytool -genkey -v \
+            keytool -genkeypair -v \
+              -storetype PKCS12 \
               -keystore android/app/release.keystore \
               -alias audiostudio \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass audiostudio_ci_store \
-              -keypass audiostudio_ci_key \
+              -storepass audiostudio_ci_pass \
+              -keypass audiostudio_ci_pass \
               -dname "CN=Audio Studio, OU=Mobile, O=AudioStudio, L=Cairo, ST=Cairo, C=EG"
             cat <<EOF > android/key.properties
-          storePassword=audiostudio_ci_store
-          keyPassword=audiostudio_ci_key
+          storePassword=audiostudio_ci_pass
+          keyPassword=audiostudio_ci_pass
           keyAlias=audiostudio
           storeFile=release.keystore
           EOF
