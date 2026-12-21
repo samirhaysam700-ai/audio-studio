@@ -195,6 +195,7 @@ class ModelManagerScreen extends StatelessWidget {
     ModelSpec model,
   ) {
     final ready = controller.isReady(model.id);
+    final isCorrupt = controller.isCorruptOrIncomplete(model.id);
     final downloading = controller.isDownloading(model.id);
     final progress = controller.downloadProgress(model.id);
     final isActive = controller.activeModelId == model.id && !model.isAuxVad;
@@ -206,10 +207,12 @@ class ModelManagerScreen extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-          color: isActive
-              ? cs.primary
-              : Colors.white.withValues(alpha: 0.08),
-          width: isActive ? 1.5 : 1,
+          color: isCorrupt
+              ? cs.error.withValues(alpha: 0.7)
+              : isActive
+                  ? cs.primary
+                  : Colors.white.withValues(alpha: 0.08),
+          width: (isActive || isCorrupt) ? 1.5 : 1,
         ),
       ),
       child: Padding(
@@ -242,7 +245,7 @@ class ModelManagerScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (isActive)
+                if (isActive && !isCorrupt)
                   Chip(
                     label: const Text('مُفعّل', style: TextStyle(fontSize: 11)),
                     backgroundColor: cs.primary.withValues(alpha: 0.2),
@@ -285,6 +288,13 @@ class ModelManagerScreen extends StatelessWidget {
                     context,
                     Icons.warning_amber_rounded,
                     'ثقيل على الرام',
+                    highlightColor: cs.error,
+                  ),
+                if (isCorrupt)
+                  _metaBadge(
+                    context,
+                    Icons.broken_image_outlined,
+                    'ملف غير مكتمل أو تالف',
                     highlightColor: cs.error,
                   ),
               ],
@@ -335,6 +345,24 @@ class ModelManagerScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ] else if (isCorrupt) ...[
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: cs.error,
+                          foregroundColor: cs.onError,
+                        ),
+                        onPressed: () => controller.repairModel(model),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('إصلاح وإعادة التحميل'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      tooltip: 'حذف النموذج',
+                      onPressed: () => _confirmDelete(context, model),
+                      icon: Icon(Icons.delete_outline_rounded, color: cs.error),
+                    ),
                   ] else if (!ready) ...[
                     Expanded(
                       child: FilledButton.icon(
@@ -370,7 +398,13 @@ class ModelManagerScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
+                    IconButton.outlined(
+                      tooltip: 'إعادة التحميل',
+                      onPressed: () => controller.repairModel(model),
+                      icon: const Icon(Icons.refresh_rounded, size: 19),
+                    ),
+                    const SizedBox(width: 6),
                     IconButton.outlined(
                       tooltip: 'حذف النموذج',
                       onPressed: () => _confirmDelete(context, model),

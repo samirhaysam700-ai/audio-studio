@@ -210,6 +210,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     value: widget.studioController.enableVad,
                     onChanged: widget.studioController.setEnableVad,
                   ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    title: const Text('تنقية الصوت قبل التفريغ تلقائياً'),
+                    subtitle: const Text(
+                      'عزل الضوضاء وتطبيع الصوت عبر FFmpeg لتحسين دقة النماذج',
+                    ),
+                    secondary: const Icon(Icons.noise_aware_rounded),
+                    value: widget.studioController.enhanceSpeech,
+                    onChanged: widget.studioController.setEnhanceSpeech,
+                  ),
                 ],
               ),
             ),

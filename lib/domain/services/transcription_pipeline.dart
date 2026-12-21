@@ -61,13 +61,14 @@ class TranscriptionPipeline {
           chunks.isNotEmpty ? chunks.first.wavPath : preparedWav16kPath;
       final singleOffset =
           chunks.isNotEmpty ? chunks.first.offset : Duration.zero;
+      final alreadyTrimmed = singlePath != preparedWav16kPath;
       final request = TranscriptionRequest(
         sourceFilePath: sourceFilePath,
         preparedWav16kPath: singlePath,
         model: model,
         language: language,
-        enableVad: enableVad && sileroVadModelPath != null,
-        vadModelPath: sileroVadModelPath,
+        enableVad: !alreadyTrimmed && enableVad && sileroVadModelPath != null,
+        vadModelPath: !alreadyTrimmed ? sileroVadModelPath : null,
         audioDuration: audioDuration,
         threads: threads,
       );

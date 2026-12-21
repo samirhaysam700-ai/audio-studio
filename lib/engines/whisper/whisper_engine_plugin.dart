@@ -41,7 +41,7 @@ class WhisperEnginePlugin implements TranscriptionEngine {
       ModelFileArtifact(
         relativePath: 'ggml-tiny.bin',
         url:
-            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin',
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin',
         sizeBytes: 77691713,
       ),
     ],
@@ -63,7 +63,7 @@ class WhisperEnginePlugin implements TranscriptionEngine {
       ModelFileArtifact(
         relativePath: 'ggml-base.bin',
         url:
-            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin',
         sizeBytes: 147951465,
       ),
     ],
@@ -85,7 +85,7 @@ class WhisperEnginePlugin implements TranscriptionEngine {
       ModelFileArtifact(
         relativePath: 'ggml-small.bin',
         url:
-            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin',
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin',
         sizeBytes: 487601967,
       ),
     ],
@@ -107,7 +107,7 @@ class WhisperEnginePlugin implements TranscriptionEngine {
       ModelFileArtifact(
         relativePath: 'ggml-medium.bin',
         url:
-            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin',
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin',
         sizeBytes: 1533763059,
       ),
     ],
@@ -131,7 +131,7 @@ class WhisperEnginePlugin implements TranscriptionEngine {
       ModelFileArtifact(
         relativePath: 'ggml-large-v3-turbo-q5_0.bin',
         url:
-            'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin',
+            'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin',
         sizeBytes: 574041195,
       ),
     ],
@@ -201,11 +201,20 @@ class WhisperEnginePlugin implements TranscriptionEngine {
   }) async {
     if (_engine != null && _loadedModelId == model.id) return;
 
-    final ready = await isModelReady(model);
-    if (!ready) {
+    final integrity = await _storageService.verifyModelIntegrity(model);
+    if (integrity == ModelIntegrityStatus.missing) {
       throw const AppFailure(
         code: FailureCode.modelNotDownloaded,
         arabicMessage: 'النموذج غير محمّل بعد. يرجى تحميله من مدير النماذج أولاً.',
+      );
+    }
+    if (integrity == ModelIntegrityStatus.incomplete ||
+        integrity == ModelIntegrityStatus.corrupted) {
+      throw AppFailure(
+        code: FailureCode.modelLoadFailed,
+        arabicMessage:
+            'ملف النموذج (${model.displayName}) غير مكتمل أو تالف. افتح مدير النماذج واضغط "إعادة التحميل" لإصلاحه.',
+        technicalDetails: 'Integrity check failed: $integrity',
       );
     }
 
@@ -215,11 +224,13 @@ class WhisperEnginePlugin implements TranscriptionEngine {
     final modelPath = await _storageService.primaryFilePath(model);
 
     try {
+      // Disable flash attention on CPU: avoids crashes and corrupted outputs
+      // with quantized Q5_0 / larger Whisper models on Android ARM CPUs.
       _engine = await WhisperEngine.load(
         modelPath,
         config: const WhisperConfig(
           backend: WhisperBackend.cpu,
-          useFlashAttention: true,
+          useFlashAttention: false,
         ),
       );
       _loadedModelId = model.id;
@@ -227,7 +238,7 @@ class WhisperEnginePlugin implements TranscriptionEngine {
       throw AppFailure(
         code: FailureCode.modelLoadFailed,
         arabicMessage:
-            'تعذر تحميل نموذج Whisper في الذاكرة. تأكد من توفر رام كافية وسلامة ملف النموذج.',
+            'تعذر تحميل نموذج Whisper في الذاكرة. تأكد من توفر رام كافية، أو اضغط "إعادة التحميل" في مدير النماذج إذا كان الملف تالفاً.',
         technicalDetails: e.toString(),
       );
     }
@@ -245,15 +256,40 @@ class WhisperEnginePlugin implements TranscriptionEngine {
 
       onProgress?.call(0.12, 'جاري قراءة بيانات الصوت (16kHz)...');
       final pcm = await WhisperAudio.readWav(File(request.preparedWav16kPath));
+      if (pcm.isEmpty) {
+        throw const AppFailure(
+          code: FailureCode.invalidAudioFormat,
+          arabicMessage: 'ملف الصوت فارغ أو غير صالح للتفريغ.',
+        );
+      }
+
+      final hasVadFile = request.enableVad &&
+          request.vadModelPath != null &&
+          File(request.vadModelPath!).existsSync();
 
       final options = TranscribeOptions(
-        language: request.language,
-        threads: request.threads,
-        tokenTimestamps: true,
+        strategy: WhisperSamplingStrategy.greedy,
+        greedyBestOf: 2,
+        language: request.language.isEmpty ? 'auto' : request.language,
+        threads: request.threads.clamp(1, 4),
+        maxTextContext: 2048,
+        tokenTimestamps: false,
         noTimestamps: false,
+        noContext: true,
         suppressBlank: true,
-        enableVad: request.enableVad && request.vadModelPath != null,
-        vadModelPath: request.vadModelPath,
+        suppressNonSpeechTokens: true,
+        temperature: 0.0,
+        temperatureIncrement: 0.2,
+        entropyThreshold: 2.4,
+        logProbabilityThreshold: -1.0,
+        noSpeechThreshold: 0.55,
+        enableVad: hasVadFile,
+        vadModelPath: hasVadFile ? request.vadModelPath : null,
+        vadThreshold: 0.45,
+        vadMinSpeechMs: 250,
+        vadMinSilenceMs: 450,
+        vadSpeechPadMs: 200,
+        vadSamplesOverlap: 0.15,
       );
 
       onProgress?.call(0.15, 'جاري تفريغ الصوت عبر ${request.model.displayName}...');

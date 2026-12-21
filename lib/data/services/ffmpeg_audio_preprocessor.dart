@@ -19,7 +19,16 @@ class FfmpegAudioPreprocessor implements AudioPreprocessor {
   Future<PreprocessedAudio> prepareToMono16kWav(
     String inputPath, {
     void Function(String status)? onStatus,
+    bool enhanceSpeech = false,
   }) async {
+    if (inputPath.startsWith('content://')) {
+      throw const AppFailure(
+        code: FailureCode.invalidAudioFormat,
+        arabicMessage:
+            'تعذر الوصول المباشر إلى الملف من هذا التطبيق. احفظه على الجهاز ثم اختره مجدداً.',
+      );
+    }
+
     final inputFile = File(inputPath);
     if (!await inputFile.exists()) {
       throw const AppFailure(
@@ -28,7 +37,11 @@ class FfmpegAudioPreprocessor implements AudioPreprocessor {
       );
     }
 
-    onStatus?.call('جاري تحويل الملف إلى صوت أحادي 16kHz عبر FFmpeg...');
+    onStatus?.call(
+      enhanceSpeech
+          ? 'جاري تنقية الصوت وتحويله إلى 16kHz عبر FFmpeg...'
+          : 'جاري تحويل الملف إلى صوت أحادي 16kHz عبر FFmpeg...',
+    );
 
     final tempDir = await getTemporaryDirectory();
     final workDir = Directory(p.join(tempDir.path, 'audio_studio_wav'));
@@ -38,11 +51,15 @@ class FfmpegAudioPreprocessor implements AudioPreprocessor {
 
     final outputPath = p.join(workDir.path, '${_uuid.v4()}.wav');
 
-    final session = await FFmpegKit.executeWithArguments([
+    final args = <String>[
       '-y',
       '-i',
       inputPath,
       '-vn',
+      if (enhanceSpeech) ...[
+        '-af',
+        'highpass=f=80,lowpass=f=7600,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11',
+      ],
       '-ac',
       '1',
       '-ar',
@@ -50,7 +67,9 @@ class FfmpegAudioPreprocessor implements AudioPreprocessor {
       '-c:a',
       'pcm_s16le',
       outputPath,
-    ]);
+    ];
+
+    final session = await FFmpegKit.executeWithArguments(args);
 
     final returnCode = await session.getReturnCode();
     if (!ReturnCode.isSuccess(returnCode)) {

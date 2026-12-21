@@ -12,11 +12,13 @@ class HomeScreen extends StatelessWidget {
     required this.controller,
     required this.onOpenModelManager,
     required this.onOpenEditor,
+    this.onEditAudioFile,
   });
 
   final StudioController controller;
   final VoidCallback onOpenModelManager;
   final void Function(TranscriptRecord record) onOpenEditor;
+  final void Function(String filePath)? onEditAudioFile;
 
   Future<void> _openLiveRecorder(BuildContext context) async {
     final recordedPath = await showModalBottomSheet<String?>(
@@ -228,6 +230,22 @@ class HomeScreen extends StatelessWidget {
                   ? null
                   : controller.setEnableVad,
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text(
+                'تنقية الصوت وعزل الضوضاء قبل التفريغ',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'يحسّن دقة Whisper في التسجيلات المزعجة تلقائياً',
+                style: TextStyle(fontSize: 11.5),
+              ),
+              value: controller.enhanceSpeech,
+              onChanged: controller.isProcessingQueue
+                  ? null
+                  : controller.setEnhanceSpeech,
+            ),
           ],
         ),
       ),
@@ -377,6 +395,12 @@ class HomeScreen extends StatelessWidget {
                     tooltip: 'إعادة المحاولة',
                     onPressed: () => controller.retryQueueItem(item.id),
                     icon: const Icon(Icons.refresh_rounded),
+                  ),
+                if (onEditAudioFile != null && !item.isActive)
+                  IconButton(
+                    tooltip: 'تعديل الصوت (سكتات / ضوضاء / موسيقى)',
+                    onPressed: () => onEditAudioFile!(item.filePath),
+                    icon: const Icon(Icons.tune_rounded, size: 18),
                   ),
                 if (!item.isActive)
                   IconButton(

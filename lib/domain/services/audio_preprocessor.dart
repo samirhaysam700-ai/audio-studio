@@ -26,6 +26,7 @@ abstract class AudioPreprocessor {
   Future<PreprocessedAudio> prepareToMono16kWav(
     String inputPath, {
     void Function(String status)? onStatus,
+    bool enhanceSpeech = false,
   });
 
   Future<Duration> probeDuration(String mediaPath);

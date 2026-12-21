@@ -103,7 +103,7 @@ class ExportService {
     return buf.toString();
   }
 
-  /// ينشئ ملف DOCX (OOXML) صالح مع خصائص RTL عربية (<w:bidi/> و <w:rtl/>).
+  /// ينشئ ملف DOCX (OOXML) صالح مع خصائص RTL عربية (`<w:bidi/>` و `<w:rtl/>`).
   static Uint8List buildDocxBytes(TranscriptRecord record) {
     String escapeXml(String input) {
       return input
@@ -225,6 +225,7 @@ class ExportService {
         theme: pw.ThemeData.withFont(
           base: regularFont,
           bold: boldFont,
+          fontFallback: [pw.Font.helvetica()],
         ),
         header: (context) => pw.Directionality(
           textDirection: pw.TextDirection.rtl,

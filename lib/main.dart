@@ -13,6 +13,7 @@ import 'domain/services/transcription_pipeline.dart';
 import 'engines/cohere/cohere_engine_plugin.dart';
 import 'engines/sherpa_onnx/sherpa_onnx_engine_plugin.dart';
 import 'engines/whisper/whisper_engine_plugin.dart';
+import 'presentation/controllers/audio_editor_controller.dart';
 import 'presentation/controllers/compare_controller.dart';
 import 'presentation/controllers/history_controller.dart';
 import 'presentation/controllers/model_manager_controller.dart';
@@ -62,9 +63,12 @@ Future<void> main() async {
     historyController: historyController,
   );
 
+  final audioEditorController = AudioEditorController();
+
   runApp(
     AudioStudioApp(
       studioController: studioController,
+      audioEditorController: audioEditorController,
       modelManagerController: modelManagerController,
       compareController: compareController,
       historyController: historyController,
@@ -78,6 +82,7 @@ class AudioStudioApp extends StatelessWidget {
   const AudioStudioApp({
     super.key,
     required this.studioController,
+    required this.audioEditorController,
     required this.modelManagerController,
     required this.compareController,
     required this.historyController,
@@ -86,6 +91,7 @@ class AudioStudioApp extends StatelessWidget {
   });
 
   final StudioController studioController;
+  final AudioEditorController audioEditorController;
   final ModelManagerController modelManagerController;
   final CompareController compareController;
   final HistoryController historyController;
@@ -119,6 +125,7 @@ class AudioStudioApp extends StatelessWidget {
           },
           home: AppShellScreen(
             studioController: studioController,
+            audioEditorController: audioEditorController,
             modelManagerController: modelManagerController,
             compareController: compareController,
             historyController: historyController,

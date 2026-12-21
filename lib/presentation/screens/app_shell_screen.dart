@@ -6,10 +6,12 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../../data/services/export_service.dart';
 import '../../data/services/secure_key_store.dart';
 import '../../domain/entities/transcript_record.dart';
+import '../controllers/audio_editor_controller.dart';
 import '../controllers/compare_controller.dart';
 import '../controllers/history_controller.dart';
 import '../controllers/model_manager_controller.dart';
 import '../controllers/studio_controller.dart';
+import 'audio_editor_screen.dart';
 import 'compare_screen.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
@@ -21,6 +23,7 @@ class AppShellScreen extends StatefulWidget {
   const AppShellScreen({
     super.key,
     required this.studioController,
+    required this.audioEditorController,
     required this.modelManagerController,
     required this.compareController,
     required this.historyController,
@@ -29,6 +32,7 @@ class AppShellScreen extends StatefulWidget {
   });
 
   final StudioController studioController;
+  final AudioEditorController audioEditorController;
   final ModelManagerController modelManagerController;
   final CompareController compareController;
   final HistoryController historyController;
@@ -106,6 +110,21 @@ class _AppShellScreenState extends State<AppShellScreen> {
     );
   }
 
+  void _sendToAudioEditor(String path) {
+    widget.audioEditorController.loadFile(path);
+    setState(() => _tabIndex = 1);
+  }
+
+  void _sendToTranscription(String path, {String? displayName}) {
+    widget.studioController.enqueueFile(path, displayName: displayName);
+    setState(() => _tabIndex = 0);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('تم إرسال الملف إلى طابور التفريغ النصي.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -113,6 +132,7 @@ class _AppShellScreenState extends State<AppShellScreen> {
       builder: (context, _) {
         const titles = [
           'Audio Studio',
+          'تعديل الصوت',
           'مقارنة النماذج',
           'السجل المحلي',
           'مدير النماذج',
@@ -149,13 +169,18 @@ class _AppShellScreenState extends State<AppShellScreen> {
             children: [
               HomeScreen(
                 controller: widget.studioController,
-                onOpenModelManager: () => setState(() => _tabIndex = 3),
+                onOpenModelManager: () => setState(() => _tabIndex = 4),
                 onOpenEditor: _openSyncedEditor,
+                onEditAudioFile: _sendToAudioEditor,
+              ),
+              AudioEditorScreen(
+                controller: widget.audioEditorController,
+                onSendToTranscription: _sendToTranscription,
               ),
               CompareScreen(
                 controller: widget.compareController,
                 onOpenEditor: _openSyncedEditor,
-                onOpenModelManager: () => setState(() => _tabIndex = 3),
+                onOpenModelManager: () => setState(() => _tabIndex = 4),
               ),
               HistoryScreen(
                 controller: widget.historyController,
@@ -171,12 +196,18 @@ class _AppShellScreenState extends State<AppShellScreen> {
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tabIndex,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
             onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
             destinations: const [
               NavigationDestination(
                 icon: Icon(Icons.mic_none_rounded),
                 selectedIcon: Icon(Icons.mic_rounded),
-                label: 'التفريغ',
+                label: 'تفريغ',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.tune_rounded),
+                selectedIcon: Icon(Icons.tune_rounded),
+                label: 'تعديل',
               ),
               NavigationDestination(
                 icon: Icon(Icons.compare_arrows_outlined),

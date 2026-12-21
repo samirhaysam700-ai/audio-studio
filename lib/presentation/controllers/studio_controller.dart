@@ -40,6 +40,7 @@ class StudioController extends ChangeNotifier {
   String _selectedLanguage = 'ar';
   bool _isDarkMode = true;
   bool _enableVad = true;
+  bool _enhanceSpeech = false;
 
   final List<QueueItem> _queue = [];
   bool _isProcessingQueue = false;
@@ -54,6 +55,7 @@ class StudioController extends ChangeNotifier {
   String get selectedLanguage => _selectedLanguage;
   bool get isDarkMode => _isDarkMode;
   bool get enableVad => _enableVad;
+  bool get enhanceSpeech => _enhanceSpeech;
 
   List<QueueItem> get queue => List.unmodifiable(_queue);
   bool get isProcessingQueue => _isProcessingQueue;
@@ -78,6 +80,11 @@ class StudioController extends ChangeNotifier {
 
   void setEnableVad(bool value) {
     _enableVad = value;
+    notifyListeners();
+  }
+
+  void setEnhanceSpeech(bool value) {
+    _enhanceSpeech = value;
     notifyListeners();
   }
 
@@ -227,6 +234,7 @@ class StudioController extends ChangeNotifier {
     try {
       final prepared = await _audioPreprocessor.prepareToMono16kWav(
         item.filePath,
+        enhanceSpeech: _enhanceSpeech,
         onStatus: (s) => updateItem((q) => q.copyWith(statusMessage: s)),
       );
       if (prepared.isTemporary) tempWav = prepared.wavPath;

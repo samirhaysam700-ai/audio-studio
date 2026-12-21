@@ -106,6 +106,25 @@ abstract final class ArabicErrorMapper {
         technicalDetails: raw,
       );
     }
+    if (lower.contains('content://')) {
+      return AppFailure(
+        code: FailureCode.invalidAudioFormat,
+        arabicMessage:
+            'تعذر الوصول المباشر إلى الملف من هذا التطبيق. احفظه على الجهاز ثم اختره مجدداً.',
+        technicalDetails: raw,
+      );
+    }
+    if (lower.contains('ggml') ||
+        lower.contains('corrupt') ||
+        lower.contains('magic') ||
+        lower.contains('invalid model')) {
+      return AppFailure(
+        code: FailureCode.modelLoadFailed,
+        arabicMessage:
+            'ملف النموذج تالف أو غير مكتمل. افتح مدير النماذج واضغط "إعادة التحميل".',
+        technicalDetails: raw,
+      );
+    }
     if (lower.contains('invalid wav') || lower.contains('format')) {
       return AppFailure(
         code: FailureCode.invalidAudioFormat,

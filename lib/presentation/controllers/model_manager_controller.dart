@@ -45,6 +45,7 @@ class ModelManagerController extends ChangeNotifier {
   String _activeModelId = WhisperEnginePlugin.baseModelId;
 
   final Map<String, bool> _readyMap = {};
+  final Map<String, ModelIntegrityStatus> _integrityMap = {};
   final Map<String, int> _diskBytesMap = {};
   final Map<String, ModelDownloadProgress> _downloadingMap = {};
   String? _lastError;
@@ -70,6 +71,15 @@ class ModelManagerController extends ChangeNotifier {
       _diskBytesMap.values.fold<int>(0, (sum, b) => sum + b);
 
   bool isReady(String modelId) => _readyMap[modelId] ?? false;
+
+  ModelIntegrityStatus integrityStatus(String modelId) =>
+      _integrityMap[modelId] ?? ModelIntegrityStatus.missing;
+
+  bool isCorruptOrIncomplete(String modelId) {
+    final s = integrityStatus(modelId);
+    return s == ModelIntegrityStatus.corrupted ||
+        s == ModelIntegrityStatus.incomplete;
+  }
 
   bool isDownloading(String modelId) => _downloadingMap.containsKey(modelId);
 
@@ -104,10 +114,18 @@ class ModelManagerController extends ChangeNotifier {
   Future<void> refreshAll() async {
     for (final engine in _registry.engines) {
       for (final model in engine.supportedModels) {
-        final ready = await engine.isModelReady(model);
-        _readyMap[model.id] = ready;
-        _diskBytesMap[model.id] =
-            model.isOffline ? await _storageService.installedBytes(model) : 0;
+        if (model.isOffline) {
+          final status = await _storageService.verifyModelIntegrity(model);
+          _integrityMap[model.id] = status;
+          _readyMap[model.id] = status == ModelIntegrityStatus.ok;
+          _diskBytesMap[model.id] = await _storageService.installedBytes(model);
+        } else {
+          final ready = await engine.isModelReady(model);
+          _integrityMap[model.id] =
+              ready ? ModelIntegrityStatus.ok : ModelIntegrityStatus.missing;
+          _readyMap[model.id] = ready;
+          _diskBytesMap[model.id] = 0;
+        }
       }
     }
     notifyListeners();
@@ -121,7 +139,10 @@ class ModelManagerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> downloadModel(ModelSpec model) async {
+  Future<void> downloadModel(
+    ModelSpec model, {
+    bool forceRedownload = false,
+  }) async {
     if (!model.isOffline || isDownloading(model.id)) return;
     _lastError = null;
     _downloadingMap[model.id] = ModelDownloadProgress(
@@ -136,6 +157,7 @@ class ModelManagerController extends ChangeNotifier {
     try {
       await _storageService.downloadModel(
         model,
+        forceRedownload: forceRedownload,
         onProgress: (received, total, fileName) {
           _downloadingMap[model.id] = ModelDownloadProgress(
             receivedBytes: received,
@@ -145,9 +167,13 @@ class ModelManagerController extends ChangeNotifier {
           notifyListeners();
         },
       );
-      _readyMap[model.id] = true;
+      final status = await _storageService.verifyModelIntegrity(model);
+      _integrityMap[model.id] = status;
+      _readyMap[model.id] = status == ModelIntegrityStatus.ok;
       _diskBytesMap[model.id] = await _storageService.installedBytes(model);
-      if (!model.isAuxVad && !isReady(_activeModelId)) {
+      if (status == ModelIntegrityStatus.ok &&
+          !model.isAuxVad &&
+          !isReady(_activeModelId)) {
         await selectActiveModel(model);
       }
     } catch (e) {
@@ -155,10 +181,20 @@ class ModelManagerController extends ChangeNotifier {
       if (failure.code != FailureCode.transcriptionCancelled) {
         _lastError = failure.arabicMessage;
       }
+      _integrityMap[model.id] =
+          await _storageService.verifyModelIntegrity(model);
+      _readyMap[model.id] = _integrityMap[model.id] == ModelIntegrityStatus.ok;
+      _diskBytesMap[model.id] = await _storageService.installedBytes(model);
     } finally {
       _downloadingMap.remove(model.id);
       notifyListeners();
     }
+  }
+
+  Future<void> repairModel(ModelSpec model) async {
+    final engine = _registry.engineForModel(model);
+    await engine?.unload();
+    await downloadModel(model, forceRedownload: true);
   }
 
   void cancelDownload(String modelId) {
@@ -172,6 +208,7 @@ class ModelManagerController extends ChangeNotifier {
       final engine = _registry.engineForModel(model);
       await engine?.unload();
       await _storageService.deleteModel(model);
+      _integrityMap[model.id] = ModelIntegrityStatus.missing;
       _readyMap[model.id] = false;
       _diskBytesMap[model.id] = 0;
     } catch (e) {

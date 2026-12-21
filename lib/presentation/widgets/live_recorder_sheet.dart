@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -89,19 +88,29 @@ class _LiveRecorderSheetState extends State<LiveRecorderSheet> {
 
   Future<void> _togglePause() async {
     if (!_isRecording) return;
-    if (_isPaused) {
-      await _recorder.resume();
-      setState(() => _isPaused = false);
-    } else {
-      await _recorder.pause();
-      setState(() => _isPaused = true);
+    try {
+      if (_isPaused) {
+        await _recorder.resume();
+        if (mounted) setState(() => _isPaused = false);
+      } else {
+        await _recorder.pause();
+        if (mounted) setState(() => _isPaused = true);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'تعذر تغيير حالة التسجيل: $e');
     }
   }
 
   Future<void> _stopAndReturn() async {
     _timer?.cancel();
     await _ampSub?.cancel();
-    final path = await _recorder.stop();
+    String? path;
+    try {
+      path = await _recorder.stop();
+    } catch (e) {
+      if (mounted) setState(() => _error = 'تعذر حفظ التسجيل: $e');
+      return;
+    }
     if (mounted) {
       Navigator.of(context).pop(path);
     }
@@ -111,13 +120,13 @@ class _LiveRecorderSheetState extends State<LiveRecorderSheet> {
     _timer?.cancel();
     await _ampSub?.cancel();
     if (_isRecording) {
-      final path = await _recorder.stop();
-      if (path != null) {
-        try {
+      try {
+        final path = await _recorder.stop();
+        if (path != null) {
           final f = File(path);
           if (await f.exists()) await f.delete();
-        } catch (_) {}
-      }
+        }
+      } catch (_) {}
     }
     if (mounted) {
       Navigator.of(context).pop(null);
