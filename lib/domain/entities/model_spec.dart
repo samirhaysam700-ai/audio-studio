@@ -2,6 +2,7 @@ enum EngineKind {
   whisperOffline,
   sherpaOnnxOffline,
   cohereOnline,
+  elevenLabsOnline,
 }
 
 /// ملف واحد ضمن نموذج قابل للتحميل (يدعم النماذج ذات الملف الواحد أو عدة ملفات مثل ONNX).

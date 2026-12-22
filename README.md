@@ -6,6 +6,7 @@
 - **Clean Architecture** مع واجهة موحدة `TranscriptionEngine` وسجل إضافات مستقل (`EngineRegistry`).
 - **Whisper أوفلاين (`whisper_cpp_flutter_plus`)**: نماذج متعددة اللغات فقط (`tiny`, `base`, `small`, `medium`, `large-v3-turbo Q5_0`) بالإضافة لنموذج `Silero VAD v6.2`.
 - **sherpa-onnx أوفلاين (`sherpa_onnx`)**: نموذج `Qwen3-ASR 0.6B Int8` العربي متعدد اللغات عبر ONNX Runtime.
+- **ElevenLabs أونلاين (اختياري)**: `scribe_v3` و `scribe_v2` عبر `POST https://api.elevenlabs.io/v1/speech-to-text` مع دعم الطوابع الزمنية وتمييز المتحدثين (Diarization) وتخزين مفتاح API مشفراً في Android Keystore (`flutter_secure_storage`).
 - **Cohere أونلاين (اختياري)**: `cohere-transcribe-2.0` و `cohere-transcribe-2.0-nano` عبر `POST https://api.cohere.com/v2/audio/transcriptions` مع تخزين مفتاح API مشفراً في Android Keystore (`flutter_secure_storage`).
 
 ## المميزات

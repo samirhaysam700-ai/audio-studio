@@ -29,9 +29,10 @@ class TranscriptionPipeline {
   }) async {
     final totalStopwatch = Stopwatch()..start();
 
-    // sherpa-onnx already chunks internally at <=24s; apply outer VAD chunking for
-    // long Whisper files or when VAD splitting is explicitly enabled.
+    // sherpa-onnx already chunks internally at <=24s, and ElevenLabs handles
+    // long audio natively in a single request (preserving diarization/context).
     final shouldSplitOuter = model.engineKind != EngineKind.sherpaOnnxOffline &&
+        model.engineKind != EngineKind.elevenLabsOnline &&
         (enableVad || audioDuration > const Duration(minutes: 4));
 
     if (!shouldSplitOuter) {

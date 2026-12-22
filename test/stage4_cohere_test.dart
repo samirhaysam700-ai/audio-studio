@@ -5,19 +5,35 @@ import 'package:audio_studio/engines/cohere/cohere_engine_plugin.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _InMemoryKeyStore implements ApiKeyStore {
-  String? _key;
+  String? _cohereKey;
+  String? _elevenLabsKey;
 
   @override
-  Future<void> deleteCohereApiKey() async => _key = null;
+  Future<void> deleteCohereApiKey() async => _cohereKey = null;
 
   @override
-  Future<bool> hasCohereApiKey() async => _key != null && _key!.isNotEmpty;
+  Future<bool> hasCohereApiKey() async =>
+      _cohereKey != null && _cohereKey!.isNotEmpty;
 
   @override
-  Future<String?> readCohereApiKey() async => _key;
+  Future<String?> readCohereApiKey() async => _cohereKey;
 
   @override
-  Future<void> saveCohereApiKey(String apiKey) async => _key = apiKey;
+  Future<void> saveCohereApiKey(String apiKey) async => _cohereKey = apiKey;
+
+  @override
+  Future<void> deleteElevenLabsApiKey() async => _elevenLabsKey = null;
+
+  @override
+  Future<bool> hasElevenLabsApiKey() async =>
+      _elevenLabsKey != null && _elevenLabsKey!.isNotEmpty;
+
+  @override
+  Future<String?> readElevenLabsApiKey() async => _elevenLabsKey;
+
+  @override
+  Future<void> saveElevenLabsApiKey(String apiKey) async =>
+      _elevenLabsKey = apiKey;
 }
 
 void main() {

@@ -11,6 +11,7 @@ import 'data/services/secure_key_store.dart';
 import 'domain/engines/engine_registry.dart';
 import 'domain/services/transcription_pipeline.dart';
 import 'engines/cohere/cohere_engine_plugin.dart';
+import 'engines/elevenlabs/elevenlabs_engine_plugin.dart';
 import 'engines/sherpa_onnx/sherpa_onnx_engine_plugin.dart';
 import 'engines/whisper/whisper_engine_plugin.dart';
 import 'presentation/controllers/audio_editor_controller.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
   final registry = EngineRegistry()
     ..register(WhisperEnginePlugin(storageService: storageService))
     ..register(SherpaOnnxEnginePlugin(storageService: storageService))
+    ..register(ElevenLabsEnginePlugin(keyStore: apiKeyStore))
     ..register(CohereEnginePlugin(keyStore: apiKeyStore));
 
   final audioPreprocessor = FfmpegAudioPreprocessor();

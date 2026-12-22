@@ -150,6 +150,12 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
+            ] else if (!ready && !model.isOffline) ...[
+              const SizedBox(height: 10),
+              Text(
+                'أضف مفتاح API الخاص بهذا المحرك في تبويب الإعدادات لتفعيله.',
+                style: TextStyle(fontSize: 12, color: cs.secondary),
+              ),
             ],
           ],
         ),
