@@ -69,7 +69,7 @@ class AudioEditorService {
     final filters = <String>[
       if (options.speechBandpass) 'highpass=f=80',
       if (options.speechBandpass) 'lowpass=f=8000',
-      'afftdn=nf=${options.strength.noiseFloorDb}:tn=1',
+      'afftdn=nr=${options.strength.noiseReductionDb}:nf=${options.strength.noiseFloorDb}:tn=1',
       if (options.normalizeLoudness) 'loudnorm=I=-16:TP=-1.5:LRA=11',
     ];
 
@@ -259,6 +259,13 @@ class AudioEditorService {
   }
 
   Future<AudioMediaInfo> probeMediaInfo(String filePath) async {
+    if (filePath.startsWith('content://')) {
+      throw const AppFailure(
+        code: FailureCode.invalidAudioFormat,
+        arabicMessage:
+            'تعذر الوصول المباشر إلى الملف من هذا التطبيق. احفظه على الجهاز ثم اختره مجدداً.',
+      );
+    }
     final file = File(filePath);
     if (!await file.exists()) {
       throw const AppFailure(

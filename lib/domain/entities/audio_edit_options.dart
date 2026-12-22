@@ -24,13 +24,18 @@ enum AudioEditTool {
 }
 
 enum DenoiseStrength {
-  light('خفيف', -18),
-  medium('متوسط', -28),
-  strong('قوي', -40);
+  light('خفيف', noiseReductionDb: 8, noiseFloorDb: -40),
+  medium('متوسط', noiseReductionDb: 15, noiseFloorDb: -32),
+  strong('قوي', noiseReductionDb: 24, noiseFloorDb: -24);
 
-  const DenoiseStrength(this.arabicLabel, this.noiseFloorDb);
+  const DenoiseStrength(
+    this.arabicLabel, {
+    required this.noiseReductionDb,
+    required this.noiseFloorDb,
+  });
 
   final String arabicLabel;
+  final int noiseReductionDb;
   final int noiseFloorDb;
 }
 

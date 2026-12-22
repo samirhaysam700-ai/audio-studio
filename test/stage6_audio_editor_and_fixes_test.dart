@@ -38,7 +38,11 @@ void main() {
       expect(filter, contains('stop_silence=0.15'));
     });
 
-    test('buildDenoiseArgs applies bandpass, afftdn, and loudnorm', () {
+    test('buildDenoiseArgs applies bandpass, valid afftdn range, and loudnorm', () {
+      for (final strength in DenoiseStrength.values) {
+        expect(strength.noiseFloorDb, inInclusiveRange(-80, -20));
+        expect(strength.noiseReductionDb, inInclusiveRange(1, 97));
+      }
       final args = AudioEditorService.buildDenoiseArgs(
         inputPath: '/tmp/in.wav',
         outputPath: '/tmp/out.wav',
@@ -52,7 +56,7 @@ void main() {
       final filter = args[args.indexOf('-af') + 1];
       expect(filter, contains('highpass=f=80'));
       expect(filter, contains('lowpass=f=8000'));
-      expect(filter, contains('afftdn=nf=-40'));
+      expect(filter, contains('afftdn=nr=24:nf=-24'));
       expect(filter, contains('loudnorm='));
     });
 
